@@ -91,7 +91,8 @@
     .role-badge svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 
     .card-pretitle { font-size: 13px; font-weight: 600; color: #6b6b60; margin-bottom: 10px; }
-    .secret-word { font-family: 'Nunito', sans-serif; font-size: 54px; font-weight: 900; color: var(--card-text); letter-spacing: -0.03em; line-height: 1; text-transform: uppercase; }
+    .secret-word { font-family: 'Nunito', sans-serif; font-size: clamp(32px, 11vw, 52px); font-weight: 900; color: var(--card-text); letter-spacing: -0.03em; line-height: 1.08; text-transform: uppercase; overflow-wrap: break-word; max-width: 100%; }
+    .secret-word.long { font-size: clamp(24px, 7.5vw, 36px); letter-spacing: -0.02em; }
     .impostor-mark { font-family: 'Nunito', sans-serif; font-size: 80px; font-weight: 900; color: rgba(244,99,74,0.25); line-height: 1; }
     .card-divider { width: 100%; height: 1px; background: rgba(0,0,0,0.1); margin: 20px 0 16px; }
     .card-category { font-size: 10.5px; font-weight: 800; color: #9a9a7a; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 10px; }
@@ -320,19 +321,114 @@ if (wordPool.length === 0) {
 /* ══════════════════════════════════════
    BUILD GAME STATE
 ══════════════════════════════════════ */
-// Pick random word
-function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-function shuffle(arr) { const a = [...arr]; for (let i = a.length-1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
 
-const chosenItem = pickRandom(wordPool);
+function cryptoRandomFloat() {
+  if (window.crypto && window.crypto.getRandomValues) {
+    const arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    return arr[0] / 4294967296;
+  }
+  return Math.random();
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(cryptoRandomFloat() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const HISTORY_KEY = 'impostor_history_v1';
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return { rosterKey: '', counts: {}, lastImpostors: [], recentWords: [] };
+}
+function saveHistory(h) {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(h)); } catch (e) {}
+}
+
+const history = loadHistory();
+
+// Pick random word avoiding recently played words when possible
+const recentSet = new Set(history.recentWords || []);
+let availableWords = wordPool.filter(item => !recentSet.has(item.word));
+if (availableWords.length === 0) {
+  availableWords = wordPool;
+  history.recentWords = [];
+}
+const chosenItem = availableWords[Math.floor(cryptoRandomFloat() * availableWords.length)];
 const secretWord = chosenItem.word;
 const secretCategoryName = chosenItem.catName;
 const secretCategoryEmoji = chosenItem.catEmoji;
-const players    = shuffle([...cfg.players]);  // shuffle order
-const nImpostors = cfg.impostors;
 
-// Assign impostor indices (always at least 1)
-const impostorIdxs = new Set(shuffle([...Array(players.length).keys()]).slice(0, nImpostors));
+history.recentWords = [...(history.recentWords || []), secretWord].slice(-40);
+
+// Shuffle turn order
+const players    = shuffle([...cfg.players]);
+const nImpostors = Math.min(Math.max(1, cfg.impostors), Math.max(1, players.length - 1));
+
+// Reset impostor balance if the player group changed
+const rosterKey = players.map(p => p.trim().toLowerCase()).sort().join('|');
+if (history.rosterKey !== rosterKey) {
+  history.rosterKey = rosterKey;
+  history.counts = {};
+  history.lastImpostors = [];
+}
+
+// Weighted fair-random selection without replacement using crypto RNG
+function pickImpostorIndices(playerList, count, hist) {
+  const keys = playerList.map(p => p.trim().toLowerCase());
+  const minCount = Math.min(...keys.map(k => hist.counts[k] || 0));
+  const lastSet = new Set(hist.lastImpostors || []);
+  const nonLastCount = keys.filter(k => !lastSet.has(k)).length;
+
+  const candidates = keys.map((k, idx) => {
+    const diff = (hist.counts[k] || 0) - minCount;
+    let weight = Math.pow(0.25, diff);
+    if (lastSet.has(k) && nonLastCount >= count) {
+      weight *= 0.15;
+    }
+    return { idx, key: k, weight };
+  });
+
+  const chosen = new Set();
+  const pool = [...candidates];
+  for (let r = 0; r < count && pool.length > 0; r++) {
+    const totalWeight = pool.reduce((sum, c) => sum + c.weight, 0);
+    let roll = cryptoRandomFloat() * totalWeight;
+    let pickedPos = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      roll -= pool[i].weight;
+      if (roll <= 0) {
+        pickedPos = i;
+        break;
+      }
+    }
+    const [picked] = pool.splice(pickedPos, 1);
+    chosen.add(picked.idx);
+  }
+  return chosen;
+}
+
+const impostorIdxs = pickImpostorIndices(players, nImpostors, history);
+
+// Record impostors for future rounds
+const roundImpostorKeys = [];
+impostorIdxs.forEach(idx => {
+  const k = players[idx].trim().toLowerCase();
+  history.counts[k] = (history.counts[k] || 0) + 1;
+  roundImpostorKeys.push(k);
+});
+history.lastImpostors = roundImpostorKeys;
+saveHistory(history);
 
 let currentIdx = 0; // which player we're on
 let gamePhase  = 'pass'; // 'pass' | 'card' | 'finish'
@@ -393,7 +489,8 @@ function revealCard() {
     wordEl.innerHTML = `<div class="impostor-mark">?</div>`;
   } else {
     pretitle.textContent = 'Tu palabra secreta es';
-    wordEl.innerHTML = `<div class="secret-word">${secretWord}</div>`;
+    const isLong = secretWord.length > 10;
+    wordEl.innerHTML = `<div class="secret-word${isLong ? ' long' : ''}">${esc(secretWord)}</div>`;
   }
 
   // Category

@@ -89,6 +89,7 @@
       border-radius: 16px; cursor: pointer; transition: border-color 0.2s, background 0.2s;
       -webkit-tap-highlight-color: transparent; overflow: hidden;
     }
+    .cat-card.editing { grid-column: 1 / -1; }
     .cat-card:hover { border-color: rgba(200,241,53,0.4); }
     .cat-card.selected { border-color: var(--lime); background: rgba(200,241,53,0.07); }
 
@@ -120,10 +121,12 @@
     .cat-edit-toggle svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
     /* Edit drawer */
-    .cat-editor { border-top: 1px solid var(--panel-border); padding: 14px; display: none; flex-direction: column; gap: 8px; background: rgba(0,0,0,0.15); }
+    .cat-editor { border-top: 1px solid var(--panel-border); padding: 14px; display: none; flex-direction: column; gap: 10px; background: rgba(0,0,0,0.15); }
     .cat-editor.open { display: flex; }
 
-    .word-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+    .word-chips { display: flex; flex-wrap: wrap; gap: 7px; max-height: 220px; overflow-y: auto; padding-right: 4px; }
+    .word-chips::-webkit-scrollbar { width: 5px; }
+    .word-chips::-webkit-scrollbar-thumb { background: var(--panel-border); border-radius: 4px; }
     .word-chip {
       display: inline-flex; align-items: center; gap: 5px;
       background: var(--panel-bg); border: 1px solid var(--panel-border);
@@ -290,25 +293,166 @@
 /* ══════════════════════════════════════
    DEFAULT CATEGORIES
 ══════════════════════════════════════ */
+const CATEGORIES_VERSION = 2;
+
+const OLD_V1_WORDS = {
+  futbol:   ['Messi','Maradona','Pelé','Gol','Penal','Offside','Arquero','Mundial','Champions','Cancha','Hat-trick','Córner','Tribuna','Dribbling','Tarjeta roja'],
+  cine:     ['Oscar','Spielberg','Hollywood','Director','Guion','Premiere','Remake','Trilogía','Palomitas','Protagonista','Villano','Secuela','Banda sonora','Efectos especiales','Stunt'],
+  comida:   ['Pizza','Sushi','Asado','Hamburguesa','Empanada','Ramen','Tacos','Milanesa','Helado','Alfajor','Locro','Paella','Ravioles','Fondue','Crepe'],
+  lugares:  ['Playa','Montaña','Aeropuerto','Biblioteca','Hospital','Zoológico','Supermercado','Estadio','Teatro','Museo','Casino','Iglesia','Faro','Submarino','Fábrica'],
+  musica:   ['Guitarra','Batería','DJ','Reggaeton','Concierto','Micrófono','Álbum','Remix','Falsete','Bajo','Sintetizador','Acústico','Tour','Estudio','Vinilo'],
+  animales: ['Elefante','Delfín','Pingüino','Murciélago','Camaleón','Ornitorrinco','Panda','Cocodrilo','Flamenco','Pulpo','Koala','Mantarraya','Jaguar','Axolote','Narval'],
+  deportes: ['Básquet','Tenis','Natación','Boxeo','Ciclismo','Ski','Vóleibol','Rugby','Golf','Esgrima','Surf','Patinaje','Remo','Halterofilia','Triatlón'],
+  series:   ['Breaking Bad','Stranger Things','Game of Thrones','Netflix','Spin-off','Temporada','Episodio','Cliffhanger','Villano','Clímax','Showrunner','Reboot','Doblaje','Maratón','Cancelada'],
+  random:   ['Submarino','Faro','Acróbata','Volcán','Brújula','Alquimista','Tramposo','Fantasma','Pirata','Robot','Momia','Espía','Ninja','Vampiro','Astronauta'],
+};
+
 const DEFAULT_CATEGORIES = {
-  futbol:   { emoji:'⚽', name:'Fútbol',    desc:'Jugadores, clubes, torneos', builtin:true,
-              words:['Messi','Maradona','Pelé','Gol','Penal','Offside','Arquero','Mundial','Champions','Cancha','Hat-trick','Córner','Tribuna','Dribbling','Tarjeta roja'] },
-  cine:     { emoji:'🎬', name:'Cine',       desc:'Películas y personajes',     builtin:true,
-              words:['Oscar','Spielberg','Hollywood','Director','Guion','Premiere','Remake','Trilogía','Palomitas','Protagonista','Villano','Secuela','Banda sonora','Efectos especiales','Stunt'] },
-  comida:   { emoji:'🍕', name:'Comida',     desc:'Platos y sabores',           builtin:true,
-              words:['Pizza','Sushi','Asado','Hamburguesa','Empanada','Ramen','Tacos','Milanesa','Helado','Alfajor','Locro','Paella','Ravioles','Fondue','Crepe'] },
-  lugares:  { emoji:'🌍', name:'Lugares',    desc:'Ciudades y países',          builtin:true,
-              words:['Playa','Montaña','Aeropuerto','Biblioteca','Hospital','Zoológico','Supermercado','Estadio','Teatro','Museo','Casino','Iglesia','Faro','Submarino','Fábrica'] },
-  musica:   { emoji:'🎵', name:'Música',     desc:'Artistas y géneros',         builtin:true,
-              words:['Guitarra','Batería','DJ','Reggaeton','Concierto','Micrófono','Álbum','Remix','Falsete','Bajo','Sintetizador','Acústico','Tour','Estudio','Vinilo'] },
-  animales: { emoji:'🐘', name:'Animales',   desc:'Del mundo entero',           builtin:true,
-              words:['Elefante','Delfín','Pingüino','Murciélago','Camaleón','Ornitorrinco','Panda','Cocodrilo','Flamenco','Pulpo','Koala','Mantarraya','Jaguar','Axolote','Narval'] },
-  deportes: { emoji:'🏆', name:'Deportes',   desc:'Más allá del fútbol',        builtin:true,
-              words:['Básquet','Tenis','Natación','Boxeo','Ciclismo','Ski','Vóleibol','Rugby','Golf','Esgrima','Surf','Patinaje','Remo','Halterofilia','Triatlón'] },
-  series:   { emoji:'📺', name:'Series',     desc:'TV y streaming',             builtin:true,
-              words:['Breaking Bad','Stranger Things','Game of Thrones','Netflix','Spin-off','Temporada','Episodio','Cliffhanger','Villano','Clímax','Showrunner','Reboot','Doblaje','Maratón','Cancelada'] },
-  random:   { emoji:'🎲', name:'Aleatorio',  desc:'Sorpresa total',             builtin:true,
-              words:['Submarino','Faro','Acróbata','Volcán','Brújula','Alquimista','Tramposo','Fantasma','Pirata','Robot','Momia','Espía','Ninja','Vampiro','Astronauta'] },
+  futbol: {
+    emoji: '⚽', name: 'Fútbol', desc: 'Jugadores conocidos', builtin: true,
+    words: [
+      'Lionel Messi','Diego Maradona','Cristiano Ronaldo','Pelé','Neymar','Kylian Mbappé','Erling Haaland','Vinícius Júnior','Jude Bellingham','Lamine Yamal',
+      'Ronaldinho','Ronaldo Nazário','Zinedine Zidane','Johan Cruyff','Ángel Di María','Dibu Martínez','Julián Álvarez','Lautaro Martínez','Enzo Fernández','Alexis Mac Allister',
+      'Rodrigo De Paul','Cuti Romero','Lisandro Martínez','Nicolás Otamendi','Paulo Dybala','Kun Agüero','Juan Román Riquelme','Carlos Tevez','Gabriel Batistuta','Hernán Crespo',
+      'Javier Mascherano','Javier Zanetti','Pablo Aimar','Ariel Ortega','Mario Kempes','Martín Palermo','Marcelo Gallardo','Diego Simeone','Claudio Caniggia','Franco Armani',
+      'Gonzalo Higuaín','Ezequiel Lavezzi','Leandro Paredes','Nahuel Molina','Alejandro Garnacho','Franco Mastantuono','Luis Suárez','Edinson Cavani','Federico Valverde','Diego Forlán',
+      'James Rodríguez','Radamel Falcao','Luis Díaz','Alexis Sánchez','Arturo Vidal','Kaká','Roberto Carlos','Cafú','Rivaldo','Romário',
+      'Marcelo','Dani Alves','Casemiro','Alisson Becker','Raphinha','Rodrygo','Endrick','Robert Lewandowski','Karim Benzema','Luka Modrić',
+      'Toni Kroos','Andrés Iniesta','Xavi Hernández','Sergio Busquets','Carles Puyol','Sergio Ramos','Iker Casillas','Gerard Piqué','David Villa','Fernando Torres',
+      'Rodri','Pedri','Gavi','Nico Williams','Mohamed Salah','Virgil van Dijk','Kevin De Bruyne','Thibaut Courtois','Eden Hazard','Harry Kane',
+      'Bukayo Saka','Phil Foden','Cole Palmer','David Beckham','Wayne Rooney','Steven Gerrard','Thierry Henry','Antoine Griezmann','Ousmane Dembélé','Zlatan Ibrahimović',
+      'Gianluigi Buffon','Paolo Maldini','Andrea Pirlo','Francesco Totti','Alessandro Del Piero','Manuel Neuer','Thomas Müller','Son Heung-min','Keylor Navas','Sadio Mané',
+      'Didier Drogba','Samuel Eto\'o','Marco van Basten','Franz Beckenbauer','Michel Platini'
+    ]
+  },
+  cine: {
+    emoji: '🎬', name: 'Cine', desc: 'Películas y personajes', builtin: true,
+    words: [
+      'Titanic','Avatar','El Padrino','Toy Story','Matrix','El Rey León','Jurassic Park','Star Wars','Harry Potter','El Señor de los Anillos',
+      'Avengers','Spider-Man','Batman','Joker','Shrek','Forrest Gump','Inception','Interstellar','Gladiador','Volver al Futuro',
+      'Pulp Fiction','Fight Club','Rocky','Terminator','Alien','Tiburón','E.T.','Indiana Jones','Piratas del Caribe','Buscando a Nemo',
+      'Monsters Inc.','Los Increíbles','Up','Coco','Intensamente','Ratatouille','Wall-E','Frozen','Mi Villano Favorito','Kung Fu Panda',
+      'Madagascar','La Era de Hielo','Cars','Barbie','Oppenheimer','Dune','Parasite','El Lobo de Wall Street','Shutter Island','Django Sin Cadenas',
+      'Bastardos Sin Gloria','Kill Bill','Scarface','Buenos Muchachos','El Resplandor','Psicosis','El Exorcista','It','El Conjuro','Scream',
+      'Chucky','Viernes 13','Halloween','Saw','Rápido y Furioso','Misión Imposible','James Bond','John Wick','Deadpool','Logan',
+      'Iron Man','Capitán América','Thor','Hulk','Pantera Negra','Doctor Strange','Guardianes de la Galaxia','Superman','Mujer Maravilla','Aquaman',
+      'Darth Vader','Luke Skywalker','Yoda','Voldemort','Dumbledore','Gandalf','Gollum','Jack Sparrow','Neo','Freddy Krueger',
+      'Jason Voorhees','Ghostface','Hannibal Lecter','Tony Montana','Chewbacca','Buzz Lightyear','Woody','Rayo McQueen','Willy Wonka','Jack Torrance',
+      'Beetlejuice','El Joven Manos de Tijera','La La Land','Whiplash','El Club de los Cinco'
+    ]
+  },
+  comida: {
+    emoji: '🍕', name: 'Comida', desc: 'Platos y sabores', builtin: true,
+    words: [
+      'Pizza','Hamburguesa','Asado','Empanada','Milanesa','Sushi','Tacos','Ramen','Paella','Lasaña',
+      'Ravioles','Ñoquis','Fideos','Risotto','Locro','Choripán','Pancho','Lomito','Bondiola','Matambre',
+      'Provoleta','Tortilla de papas','Guiso','Puchero','Polenta','Puré de papas','Papas fritas','Pochoclos','Nachos','Burrito',
+      'Quesadilla','Guacamole','Ceviche','Arepa','Tequeños','Bandeja paisa','Feijoada','Churrasco','Pollo al spiedo','Salmón',
+      'Merluza','Rabas','Gambas','Pulpo a la gallega','Omelette','Huevos revueltos','Tostadas','Medialunas','Facturas','Churros',
+      'Alfajor','Dulce de leche','Helado','Flan','Tiramisú','Cheesecake','Brownie','Torta de chocolate','Chocotorta','Lemon pie',
+      'Panqueques','Waffles','Crepes','Donas','Cupcake','Macarons','Budín','Pasta frola','Arroz con leche','Gelatina',
+      'Ensalada César','Ensalada rusa','Gazpacho','Sopa de verduras','Hummus','Falafel','Shawarma','Kebab','Curry','Pad Thai',
+      'Poke','Fondue','Croissant','Baguette','Focaccia','Bruschetta','Jamón crudo','Queso roquefort','Salame','Aceitunas',
+      'Maní','Almendras','Nueces','Frutilla','Banana','Manzana','Sandía','Mango','Ananá','Mate',
+      'Café','Cerveza','Fernet','Vino tinto','Limonada'
+    ]
+  },
+  lugares: {
+    emoji: '🌍', name: 'Lugares', desc: 'Ciudades, países y sitios', builtin: true,
+    words: [
+      'Playa','Montaña','Aeropuerto','Hospital','Escuela','Universidad','Biblioteca','Supermercado','Estadio','Teatro',
+      'Museo','Cine','Casino','Iglesia','Faro','Submarino','Fábrica','Hotel','Restaurante','Cafetería',
+      'Bar','Boliche','Gimnasio','Parque','Zoológico','Acuario','Circo','Parque de diversiones','Cementerio','Cárcel',
+      'Comisaría','Banco','Farmacia','Panadería','Peluquería','Taller mecánico','Estación de servicio','Puerto','Puente','Túnel',
+      'Isla','Desierto','Selva','Bosque','Volcán','Cueva','Cataratas','Glaciar','Lago','Río',
+      'Argentina','Brasil','Uruguay','Chile','España','Italia','Francia','Inglaterra','Alemania','Estados Unidos',
+      'México','Colombia','Perú','Japón','China','Egipto','Australia','Canadá','Rusia','India',
+      'Buenos Aires','Bariloche','Mendoza','Córdoba','Mar del Plata','Río de Janeiro','Nueva York','Miami','Los Ángeles','Las Vegas',
+      'París','Roma','Venecia','Madrid','Barcelona','Londres','Ámsterdam','Berlín','Tokio','Dubái',
+      'El Cairo','Torre Eiffel','Coliseo Romano','Estatua de la Libertad','Muralla China','Machu Picchu','Pirámides de Egipto','Cataratas del Iguazú','La Bombonera','El Monumental',
+      'Times Square','Disneyland','Marte','La Luna','Antártida'
+    ]
+  },
+  musica: {
+    emoji: '🎵', name: 'Música', desc: 'Artistas y bandas', builtin: true,
+    words: [
+      'Charly García','Gustavo Cerati','Soda Stereo','Luis Alberto Spinetta','Fito Páez','Andrés Calamaro','Indio Solari','Los Redondos','Divididos','Sumo',
+      'La Renga','Los Fabulosos Cadillacs','Babasónicos','Miranda!','Tan Biónica','Wos','Duki','Bizarrap','Nicki Nicole','Trueno',
+      'Emilia Mernes','María Becerra','Tini','Lali','Paulo Londra','Tiago PZK','Lit Killah','Milo J','YSY A','Mercedes Sosa',
+      'Astor Piazzolla','Carlos Gardel','Rodrigo','La Mona Jiménez','Abel Pintos','Luciano Pereyra','Bad Bunny','Daddy Yankee','Karol G','Shakira',
+      'J Balvin','Maluma','Feid','Peso Pluma','Rosalía','Rauw Alejandro','Luis Miguel','Ricky Martin','Chayanne','Juanes',
+      'Maná','Calle 13','Residente','Taylor Swift','Billie Eilish','Ariana Grande','Dua Lipa','Olivia Rodrigo','Sabrina Carpenter','Beyoncé',
+      'Rihanna','Lady Gaga','Madonna','Britney Spears','Michael Jackson','Freddie Mercury','Queen','The Beatles','The Rolling Stones','Pink Floyd',
+      'Led Zeppelin','Nirvana','Metallica','AC/DC','Guns N\' Roses','Coldplay','Radiohead','Oasis','Red Hot Chili Peppers','Linkin Park',
+      'Green Day','Foo Fighters','Arctic Monkeys','Gorillaz','Daft Punk','Eminem','Kendrick Lamar','Drake','Kanye West','Travis Scott',
+      'The Weeknd','Bruno Mars','Ed Sheeran','Justin Bieber','Harry Styles','Adele','Amy Winehouse','Bob Marley','Elvis Presley','Frank Sinatra',
+      'Mozart','Beethoven','Guitarra eléctrica','Batería','Piano'
+    ]
+  },
+  animales: {
+    emoji: '🐘', name: 'Animales', desc: 'Del mundo entero', builtin: true,
+    words: [
+      'Perro','Gato','León','Tigre','Elefante','Jirafa','Cebra','Hipopótamo','Rinoceronte','Cocodrilo',
+      'Mono','Gorila','Chimpancé','Orangután','Oso polar','Oso panda','Oso pardo','Lobo','Zorro','Hiena',
+      'Guepardo','Leopardo','Pantera','Jaguar','Puma','Canguro','Koala','Ornitorrinco','Delfín','Ballena',
+      'Orca','Tiburón','Pulpo','Calamar','Medusa','Estrella de mar','Caballito de mar','Cangrejo','Langosta','Tortuga marina',
+      'Pingüino','Foca','Lobo marino','Morsa','Águila','Halcón','Búho','Lechuza','Loro','Tucán',
+      'Flamenco','Cisne','Pato','Gallo','Gallina','Paloma','Colibrí','Avestruz','Pavo real','Murciélago',
+      'Ratón','Rata','Hámster','Conejo','Liebre','Ardilla','Castor','Erizo','Topo','Zorrino',
+      'Mapache','Nutria','Vaca','Toro','Caballo','Burro','Cerdo','Oveja','Cabra','Llama',
+      'Alpaca','Camello','Dromedario','Ciervo','Alce','Reno','Jabalí','Serpiente','Cobra','Anaconda',
+      'Lagartija','Iguana','Camaleón','Rana','Sapo','Axolote','Abeja','Avispa','Hormiga','Mariposa',
+      'Araña','Escorpión','Mosquito','Grillo','Caracol'
+    ]
+  },
+  deportes: {
+    emoji: '🏆', name: 'Deportes', desc: 'Más allá del fútbol', builtin: true,
+    words: [
+      'Básquet','Tenis','Pádel','Rugby','Vóleibol','Handball','Hockey','Natación','Boxeo','MMA',
+      'Karate','Judo','Taekwondo','Esgrima','Ciclismo','Atletismo','Maratón','Gimnasia artística','Patinaje artístico','Surf',
+      'Skate','Snowboard','Esquí','Golf','Polo','Automovilismo','Fórmula 1','MotoGP','Rally','Remo',
+      'Canotaje','Vela','Triatlón','Halterofilia','Crossfit','Escalada','Paracaidismo','Buceo','Waterpolo','Béisbol',
+      'Fútbol americano','Críquet','Bádminton','Ping pong','Squash','Billar','Dardos','Tiro con arco','Hípica','Lucha libre',
+      'Sumo','Ajedrez','Michael Jordan','LeBron James','Kobe Bryant','Stephen Curry','Manu Ginóbili','Luis Scola','Facundo Campazzo','Roger Federer',
+      'Rafael Nadal','Novak Djokovic','Carlos Alcaraz','Juan Martín del Potro','Gabriela Sabatini','Serena Williams','Agustín Tapia','Franco Colapinto','Ayrton Senna','Michael Schumacher',
+      'Lewis Hamilton','Max Verstappen','Juan Manuel Fangio','Usain Bolt','Michael Phelps','Simone Biles','Muhammad Ali','Mike Tyson','Conor McGregor','Canelo Álvarez',
+      'Maravilla Martínez','Marcos Maidana','Luciana Aymar','Las Leonas','Los Pumas','Juegos Olímpicos','NBA','Roland Garros','Wimbledon','US Open',
+      'Tour de Francia','Super Bowl','UFC','Dakar','Copa Davis','Kitesurf','Windsurf','Parkour','Breakdance','Motocross',
+      'Tiro deportivo','Lanzamiento de jabalina','Salto con garrocha','Bobsleigh','Curling'
+    ]
+  },
+  series: {
+    emoji: '📺', name: 'Series', desc: 'TV y anime', builtin: true,
+    words: [
+      'Breaking Bad','Better Call Saul','Stranger Things','Game of Thrones','House of the Dragon','The Walking Dead','The Last of Us','Dark','Peaky Blinders','La Casa de Papel',
+      'Élite','Merlina','El Juego del Calamar','Black Mirror','Euphoria','Succession','The Bear','Severance','Chernobyl','Los Soprano',
+      'The Wire','Mad Men','Lost','Prison Break','Dexter','Sherlock','House','Grey\'s Anatomy','The Good Doctor','Friends',
+      'How I Met Your Mother','The Office','Modern Family','The Big Bang Theory','Brooklyn Nine-Nine','Parks and Recreation','Seinfeld','Malcolm in the Middle','Two and a Half Men','Los Simpson',
+      'Futurama','South Park','Rick and Morty','BoJack Horseman','Arcane','Love Death + Robots','Dragon Ball Z','Naruto','One Piece','Attack on Titan',
+      'Death Note','Demon Slayer','Jujutsu Kaisen','Fullmetal Alchemist','Hunter x Hunter','Bleach','Chainsaw Man','Pokémon','Caballeros del Zodíaco','Súper Campeones',
+      'Okupas','Los Simuladores','El Marginal','División Palermo','El Eternauta','Casados con Hijos','Floricienta','Rebelde Way','Casi Ángeles','Chiquititas',
+      'El Chavo del 8','Vikings','Narcos','Mindhunter','Mr. Robot','Westworld','The Boys','Invincible','Mandalorian','WandaVision',
+      'Loki','Daredevil','Lucifer','Umbrella Academy','Sex Education','Bridgerton','The Crown','Gambito de Dama','Cobra Kai','Ozark',
+      'Suits','Ted Lasso','Fleabag','The White Lotus','Fallout','Adolescencia','Gossip Girl','Pretty Little Liars','Glee','Twin Peaks',
+      'Expedientes X','Smallville','Arrow','The Flash','True Detective'
+    ]
+  },
+  random: {
+    emoji: '🎲', name: 'Aleatorio', desc: 'Sorpresa total', builtin: true,
+    words: [
+      'Astronauta','Pirata','Ninja','Samurái','Vikingo','Caballero','Rey','Reina','Bruja','Mago',
+      'Vampiro','Hombre lobo','Fantasma','Zombie','Momia','Esqueleto','Alienígena','Robot','Cyborg','Sirena',
+      'Dragón','Unicornio','Fénix','Minotauro','Espía','Detective','Ladrón','Bombero','Policía','Médico',
+      'Cirujano','Piloto','Capitán','Chef','Payaso','Acróbata','Científico','Inventor','Arqueólogo','Influencer',
+      'Streamer','Gamer','Hacker','Tesoro','Brújula','Mapa del tesoro','Telescopio','Microscopio','Máquina del tiempo','Nave espacial',
+      'Ovni','Agujero negro','Meteorito','Eclipse','Arcoíris','Terremoto','Tsunami','Tornado','Relámpago','Castillo',
+      'Fortaleza','Laberinto','Pirámide','Catacumba','Isla desierta','Cofre','Espada','Escudo','Corona','Trono',
+      'Varita mágica','Poción','Espejo mágico','Alfombra voladora','Lámpara maravillosa','Reloj de arena','Llave maestra','Candado','Caja fuerte','Diamante',
+      'Oro','Moneda','Dado','Naipes','Ruleta','Tablero de ajedrez','Rompecabezas','Cámara de fotos','Vinilo','Máquina de escribir',
+      'Teléfono antiguo','Carta de amor','Diario íntimo','Pasaporte','Maleta','Mochila','Linterna','Paraguas','Bicicleta','Moto',
+      'Helicóptero','Globo aerostático','Cohete','Submarino','Telesilla'
+    ]
+  },
 };
 
 /* ══════════════════════════════════════
@@ -331,6 +475,7 @@ function saveStorage() {
 // Init storage
 let stored = loadStorage();
 let storage = stored || {
+  categoriesVersion: CATEGORIES_VERSION,
   config: { players: ['',''], impostors: 1, categoryIds: ['futbol'] },
   categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
 };
@@ -343,6 +488,30 @@ if (storage.config) {
   if (!Array.isArray(storage.config.categoryIds)) {
     storage.config.categoryIds = storage.config.categoryId ? [storage.config.categoryId] : ['futbol'];
   }
+}
+
+// Migrate builtin categories to v2 (100+ words, futbol = famous players) while keeping user custom words
+if (storage.categoriesVersion !== CATEGORIES_VERSION) {
+  if (!storage.categories) storage.categories = {};
+  Object.keys(DEFAULT_CATEGORIES).forEach(id => {
+    const def = DEFAULT_CATEGORIES[id];
+    const existing = storage.categories[id];
+    if (!existing) {
+      storage.categories[id] = JSON.parse(JSON.stringify(def));
+    } else {
+      const oldDefaults = new Set(OLD_V1_WORDS[id] || []);
+      const userAdded = (existing.words || []).filter(w => !oldDefaults.has(w));
+      const merged = [...def.words];
+      userAdded.forEach(w => {
+        if (!merged.includes(w)) merged.push(w);
+      });
+      storage.categories[id] = {
+        ...def,
+        words: merged,
+      };
+    }
+  });
+  storage.categoriesVersion = CATEGORIES_VERSION;
 }
 
 // Merge missing builtin categories (in case new ones added in updates)
@@ -452,7 +621,7 @@ function renderCategories() {
     const isOpen = openEditorId === id;
 
     const card = document.createElement('div');
-    card.className = 'cat-card' + (isSelected ? ' selected' : '');
+    card.className = 'cat-card' + (isSelected ? ' selected' : '') + (isOpen ? ' editing' : '');
     card.dataset.id = id;
 
     card.innerHTML = `
@@ -552,21 +721,19 @@ function addWord(id) {
     cats[id].words.push(val);
     saveStorage();
   }
-  input.value = '';
-  renderChips(id);
-  renderCategories();  // update word count
-  // restore editor open
   openEditorId = id;
   renderCategories();
+  validate();
+  const nextInput = document.getElementById(`wordInput_${id}`);
+  if (nextInput) nextInput.focus();
 }
 
 function removeWord(id, idx) {
   cats[id].words.splice(idx, 1);
   saveStorage();
-  renderChips(id);
-  renderCategories();
   openEditorId = id;
   renderCategories();
+  validate();
 }
 
 function deleteCategory(id) {

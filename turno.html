@@ -325,19 +325,25 @@ function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
-function cryptoRandomFloat() {
+function cryptoRandomInt(max) {
+  if (max <= 1) return 0;
   if (window.crypto && window.crypto.getRandomValues) {
+    const limit = Math.floor(4294967296 / max) * max;
     const arr = new Uint32Array(1);
-    window.crypto.getRandomValues(arr);
-    return arr[0] / 4294967296;
+    let val;
+    do {
+      window.crypto.getRandomValues(arr);
+      val = arr[0];
+    } while (val >= limit);
+    return val % max;
   }
-  return Math.random();
+  return Math.floor(Math.random() * max);
 }
 
 function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(cryptoRandomFloat() * (i + 1));
+    const j = cryptoRandomInt(i + 1);
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
@@ -349,7 +355,7 @@ function loadHistory() {
     const raw = localStorage.getItem(HISTORY_KEY);
     if (raw) return JSON.parse(raw);
   } catch (e) {}
-  return { rosterKey: '', counts: {}, lastImpostors: [], recentWords: [] };
+  return { recentWords: [] };
 }
 function saveHistory(h) {
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(h)); } catch (e) {}
@@ -364,71 +370,20 @@ if (availableWords.length === 0) {
   availableWords = wordPool;
   history.recentWords = [];
 }
-const chosenItem = availableWords[Math.floor(cryptoRandomFloat() * availableWords.length)];
+const chosenItem = availableWords[cryptoRandomInt(availableWords.length)];
 const secretWord = chosenItem.word;
 const secretCategoryName = chosenItem.catName;
 const secretCategoryEmoji = chosenItem.catEmoji;
 
 history.recentWords = [...(history.recentWords || []), secretWord].slice(-40);
+saveHistory(history);
 
 // Shuffle turn order
 const players    = shuffle([...cfg.players]);
 const nImpostors = Math.min(Math.max(1, cfg.impostors), Math.max(1, players.length - 1));
 
-// Reset impostor balance if the player group changed
-const rosterKey = players.map(p => p.trim().toLowerCase()).sort().join('|');
-if (history.rosterKey !== rosterKey) {
-  history.rosterKey = rosterKey;
-  history.counts = {};
-  history.lastImpostors = [];
-}
-
-// Weighted fair-random selection without replacement using crypto RNG
-function pickImpostorIndices(playerList, count, hist) {
-  const keys = playerList.map(p => p.trim().toLowerCase());
-  const minCount = Math.min(...keys.map(k => hist.counts[k] || 0));
-  const lastSet = new Set(hist.lastImpostors || []);
-  const nonLastCount = keys.filter(k => !lastSet.has(k)).length;
-
-  const candidates = keys.map((k, idx) => {
-    const diff = (hist.counts[k] || 0) - minCount;
-    let weight = Math.pow(0.25, diff);
-    if (lastSet.has(k) && nonLastCount >= count) {
-      weight *= 0.15;
-    }
-    return { idx, key: k, weight };
-  });
-
-  const chosen = new Set();
-  const pool = [...candidates];
-  for (let r = 0; r < count && pool.length > 0; r++) {
-    const totalWeight = pool.reduce((sum, c) => sum + c.weight, 0);
-    let roll = cryptoRandomFloat() * totalWeight;
-    let pickedPos = pool.length - 1;
-    for (let i = 0; i < pool.length; i++) {
-      roll -= pool[i].weight;
-      if (roll <= 0) {
-        pickedPos = i;
-        break;
-      }
-    }
-    const [picked] = pool.splice(pickedPos, 1);
-    chosen.add(picked.idx);
-  }
-  return chosen;
-}
-
-const impostorIdxs = pickImpostorIndices(players, nImpostors, history);
-
-// Record impostors for future rounds
-const roundImpostorKeys = [];
-impostorIdxs.forEach(idx => {
-  const k = players[idx].trim().toLowerCase();
-  history.counts[k] = (history.counts[k] || 0) + 1;
-  roundImpostorKeys.push(k);
-});
-history.lastImpostors = roundImpostorKeys;
-saveHistory(history);
+// Pure uniform random impostor selection (equal probability for every player every round)
+const impostorIdxs = new Set(shuffle([...Array(players.length).keys()]).slice(0, nImpostors));
 
 let currentIdx = 0; // which player we're on
 let gamePhase  = 'pass'; // 'pass' | 'card' | 'finish'
